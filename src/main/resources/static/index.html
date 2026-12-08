@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>College Management System</title>
+<style>
+  :root { --primary:#1e40af; --bg:#f3f4f6; --green:#16a34a; --blue:#2563eb; --red:#dc2626; --gray:#6b7280; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'Segoe UI',Arial,sans-serif; background:var(--bg); color:#1f2937; }
+  header { background:linear-gradient(135deg,#1e3a8a,#2563eb); color:#fff; padding:22px 32px;
+           display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:26px; }
+  header span { opacity:.85; font-size:14px; }
+  .stats { display:flex; gap:16px; padding:24px 32px 0; flex-wrap:wrap; }
+  .stat { background:#fff; border-radius:12px; padding:16px 22px; min-width:170px;
+          box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .stat small { color:var(--gray); display:block; }
+  .stat b { font-size:28px; color:var(--primary); }
+  .layout { display:grid; grid-template-columns:340px 1fr; gap:24px; padding:24px 32px 32px; }
+  @media (max-width:900px) { .layout { grid-template-columns:1fr; } }
+  .card { background:#fff; border-radius:12px; padding:22px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .card h2 { margin:0 0 14px; font-size:19px; color:var(--primary); }
+  label { display:block; font-weight:600; font-size:13px; margin:12px 0 5px; }
+  input, select { width:100%; padding:10px 12px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+  input:focus, select:focus { outline:2px solid #93c5fd; border-color:var(--blue); }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px; }
+  button { border:none; color:#fff; padding:10px 14px; border-radius:8px; font-size:14px;
+           font-weight:600; cursor:pointer; transition:.15s; }
+  button:hover { filter:brightness(1.1); transform:translateY(-1px); }
+  .add { background:var(--green); } .upd { background:var(--blue); }
+  .del { background:var(--red); } .clr { background:var(--gray); }
+  .search { display:flex; gap:10px; margin-bottom:14px; }
+  .search input { flex:1; }
+  .search button { background:var(--primary); }
+  table { width:100%; border-collapse:collapse; }
+  th { background:var(--primary); color:#fff; text-align:left; padding:11px 12px; font-size:14px; }
+  th:first-child { border-radius:8px 0 0 0; } th:last-child { border-radius:0 8px 0 0; }
+  td { padding:11px 12px; border-bottom:1px solid #eef0f3; font-size:14px; }
+  tbody tr { cursor:pointer; } tbody tr:hover { background:#eff6ff; }
+  tbody tr.sel { background:#dbeafe; }
+  .badge { background:#dbeafe; color:var(--primary); padding:3px 10px; border-radius:20px; font-size:12px; font-weight:600; }
+  .empty { text-align:center; color:var(--gray); padding:30px; }
+  .table-wrap { overflow-x:auto; }
+  #toast { position:fixed; bottom:24px; right:24px; padding:13px 20px; border-radius:8px; color:#fff;
+           font-weight:600; opacity:0; transition:.3s; pointer-events:none; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎓 College Management System</h1>
+  <span>Student Management Portal</span>
+</header>
+
+<div class="stats">
+  <div class="stat"><small>Total Students</small><b id="statTotal">0</b></div>
+  <div class="stat"><small>Courses</small><b id="statCourses">0</b></div>
+  <div class="stat"><small>Average Age</small><b id="statAge">0</b></div>
+</div>
+
+<div class="layout">
+  <div class="card">
+    <h2>Student Details</h2>
+    <label>Full Name</label><input id="name" placeholder="e.g. Nimesh Nayak">
+    <label>Email</label><input id="email" type="email" placeholder="name@example.com">
+    <label>Course</label>
+    <select id="course">
+      <option>MCA</option><option>BCA</option><option>B.Tech</option><option>M.Tech</option>
+      <option>BBA</option><option>MBA</option><option>B.Sc</option><option>M.Sc</option>
+    </select>
+    <label>Age</label><input id="age" type="number" min="1" max="100" placeholder="e.g. 21">
+    <div class="btns">
+      <button class="add" onclick="addStudent()">Add</button>
+      <button class="upd" onclick="updateStudent()">Update</button>
+      <button class="del" onclick="deleteStudent()">Delete</button>
+      <button class="clr" onclick="clearForm()">Clear</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Students</h2>
+    <div class="search">
+      <input id="q" placeholder="Search by name, email or course..." onkeydown="if(event.key==='Enter')load()">
+      <button onclick="load()">Search</button>
+      <button style="background:var(--gray)" onclick="document.getElementById('q').value='';load()">Show All</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Course</th><th>Age</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  const API = '/api/students';
+  let selectedId = null;
+  const $ = id => document.getElementById(id);
+
+  function toast(msg, ok = true) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.style.background = ok ? '#16a34a' : '#dc2626';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  async function load() {
+    const q = $('q').value.trim();
+    const res = await fetch(q ? API + '?q=' + encodeURIComponent(q) : API);
+    render(await res.json());
+  }
+
+  function render(list) {
+    const body = $('rows');
+    body.innerHTML = '';
+    if (list.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 5; td.className = 'empty'; td.textContent = 'No students found.';
+      tr.appendChild(td); body.appendChild(tr);
+    }
+    list.forEach(s => {
+      const tr = document.createElement('tr');
+      if (s.id === selectedId) tr.className = 'sel';
+      [s.id, s.name, s.email, s.course, s.age].forEach((val, i) => {
+        const td = document.createElement('td');
+        if (i === 3) {
+          const b = document.createElement('span');
+          b.className = 'badge'; b.textContent = val ?? '';
+          td.appendChild(b);
+        } else td.textContent = val ?? '';
+        tr.appendChild(td);
+      });
+      tr.onclick = () => select(s);
+      body.appendChild(tr);
+    });
+    $('statTotal').textContent = list.length;
+    $('statCourses').textContent = new Set(list.map(s => s.course)).size;
+    $('statAge').textContent = list.length
+      ? (list.reduce((a, s) => a + (s.age || 0), 0) / list.length).toFixed(1) : 0;
+  }
+
+  function select(s) {
+    selectedId = s.id;
+    $('name').value = s.name;
+    $('email').value = s.email;
+    $('course').value = s.course;
+    $('age').value = s.age;
+    load();
+  }
+
+  function clearFields() {
+    ['name', 'email', 'age'].forEach(id => $(id).value = '');
+    $('course').selectedIndex = 0;
+  }
+
+  function clearForm() {
+    selectedId = null;
+    clearFields();
+    load();
+  }
+
+  function readForm() {
+    const s = {
+      name: $('name').value.trim(),
+      email: $('email').value.trim(),
+      course: $('course').value,
+      age: parseInt($('age').value)
+    };
+    if (!s.name || !s.email || isNaN(s.age)) { toast('All fields are required.', false); return null; }
+    if (!/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(s.email)) { toast('Enter a valid email.', false); return null; }
+    if (s.age < 1 || s.age > 100) { toast('Age must be between 1 and 100.', false); return null; }
+    return s;
+  }
+
+  async function send(method, url, body, okMsg) {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (res.ok) { toast(okMsg); selectedId = null; clearFields(); load(); }
+    else {
+      let m = 'Something went wrong.';
+      try { m = (await res.json()).error || m; } catch (e) {}
+      toast(m, false);
+    }
+  }
+
+  function addStudent() {
+    const s = readForm(); if (s) send('POST', API, s, 'Student added!');
+  }
+  function updateStudent() {
+    if (selectedId === null) return toast('Select a student from the table first.', false);
+    const s = readForm(); if (s) send('PUT', API + '/' + selectedId, s, 'Student updated!');
+  }
+  function deleteStudent() {
+    if (selectedId === null) return toast('Select a student from the table first.', false);
+    if (confirm('Delete this student?')) send('DELETE', API + '/' + selectedId, null, 'Student deleted.');
+  }
+
+  load();
+</script>
+</body>
+</html>
